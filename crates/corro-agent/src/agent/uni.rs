@@ -50,6 +50,7 @@ pub fn spawn_unipayload_handler(tripwire: &Tripwire, conn: &quinn::Connection, a
                 );
 
                 let change_dict = change_dict.load_full();
+                let remote_addr = conn.remote_address();
 
                 tokio::spawn({
                     let tx_changes = tx_changes.clone();
@@ -173,7 +174,14 @@ pub fn spawn_unipayload_handler(tripwire: &Tripwire, conn: &quinn::Connection, a
 
                         match broadcast_method {
                             BroadcastMethod::Plumtree => {
-                                warn!("broadcast algorithm set to plumtree but node receieved gossip message.");
+                                if let Some((change, _, _)) = changes.first() {
+                                    warn!(
+                                        %remote_addr,
+                                        id = ?change.message_id(),
+                                        count = changes.len(),
+                                        "broadcast algorithm set to plumtree but node received gossip message"
+                                    );
+                                }
                                 for (change, _, original_bcast) in changes.into_iter().rev() {
                                     let id = change.message_id();
                                     let bcast = original_bcast
