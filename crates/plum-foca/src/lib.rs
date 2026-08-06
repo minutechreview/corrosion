@@ -418,7 +418,7 @@ impl<N: NodeId> PruneThrottle<N> {
     }
 }
 
-const RING_EXTRA_CONFIRMATIONS: u32 = 5;
+const RING_EXTRA_CONFIRMATIONS: u32 = 10;
 
 /// Full Plumtree protocol state for one local node.
 #[derive(Debug)]

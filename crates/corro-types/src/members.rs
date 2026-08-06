@@ -53,10 +53,13 @@ const RING_BUCKETS: [Range<u64>; 6] = [0..6, 6..15, 15..50, 50..100, 100..200, 2
 const RTT_WINDOW: usize = 20;
 
 /// Hysteresis dead-band as a percentage of the shared boundary value, applied
-/// only to moves between *adjacent* ring buckets. Prevents ring flapping when
-/// the average RTT sits right on a bucket boundary. Non-adjacent jumps are not
-/// affected and switch immediately.
-const RING_HYSTERESIS_PCT: u64 = 20;
+/// when stepping to an adjacent ring. Prevents ring flapping when the average
+/// RTT sits right on a bucket boundary.
+const RING_HYSTERESIS_PCT: u64 = 25;
+
+/// Floor on the hysteresis margin in ms. Percent-only margins are tiny on the
+/// low ring edges (20% of 15ms ≈ 3ms), which is where Near↔Mid flaps in practice.
+const RING_HYSTERESIS_MIN_MS: u64 = 8;
 
 /// Index of the `RING_BUCKETS` range containing `avg`. Values at or above the
 /// last bucket (>= 300ms) are clamped into the top bucket so a ring is always
@@ -68,31 +71,40 @@ fn bucket_for(avg: u64) -> u8 {
         .unwrap_or(RING_BUCKETS.len() - 1) as u8
 }
 
-/// Compute the ring for `avg`, applying hysteresis only when new ring bucket
-/// is adjacent to prevent small rtt jumps from moving rings.
+fn hysteresis_margin(boundary: u64) -> u64 {
+    let m = (boundary * RING_HYSTERESIS_PCT / 100).max(RING_HYSTERESIS_MIN_MS);
+    // Never exceed the boundary itself — otherwise a ring could become
+    // impossible to leave downward (e.g. start=6 with margin=8).
+    m.min(boundary)
+}
+
+/// Compute the ring for `avg`, applying hysteresis on adjacent steps.
+///
+/// Multi-bucket jumps move at most one ring per update so a single noisy
+/// sample cannot skip hysteresis (e.g. ring 2 → 0).
 fn ring_with_hysteresis(current: Option<u8>, avg: u64) -> u8 {
     let target = bucket_for(avg);
     let Some(current) = current else {
         return target;
     };
-    if target == current || target.abs_diff(current) != 1 {
+    if target == current {
         return target;
     }
+
+    // Step at most one ring toward the target; hysteresis applies to that step.
     if target > current {
-        // Moving up: exceed the end-of-current boundary by the margin.
         let boundary = RING_BUCKETS[current as usize].end;
-        let margin = boundary * RING_HYSTERESIS_PCT / 100;
+        let margin = hysteresis_margin(boundary);
         if avg >= boundary + margin {
-            target
+            current + 1
         } else {
             current
         }
     } else {
-        // Moving down: drop below the start-of-current boundary by the margin.
         let boundary = RING_BUCKETS[current as usize].start;
-        let margin = boundary * RING_HYSTERESIS_PCT / 100;
+        let margin = hysteresis_margin(boundary);
         if avg + margin <= boundary {
-            target
+            current - 1
         } else {
             current
         }
@@ -271,13 +283,14 @@ impl Members {
             if let Some(rtt) = self.rtts.get(&addr) {
                 let median = median_rtt(rtt);
 
+                let (b1, b2) = rtt.buf.as_slices();
                 if let Some(median) = median {
                     if let Some(state) = self.states.get_mut(actor_id) {
                         let new_ring = ring_with_hysteresis(state.ring, median);
                         if state.ring != Some(new_ring) {
                             debug!(
-                                "actor: {actor_id}, old ring: {:?}, new ring: {new_ring}, median: {median}",
-                                state.ring,
+                                "actor: {actor_id}, old ring: {:?}, new ring: {new_ring}, median: {median}, buf: {:?} {:?}",
+                                state.ring, b1, b2
                             );
                         }
                         state.ring = Some(new_ring);
@@ -294,5 +307,38 @@ impl Members {
             v.ring
                 .and_then(|ring| (v.cluster_id == cluster_id && ring == 0).then_some(v.addr))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hysteresis_holds_near_mid_boundary() {
+        // Ring 1 is 6..15, ring 2 is 15..50. Margin at 15ms is max(25%*15, 8) = 8.
+        // Stay in ring 1 until avg >= 23; stay in ring 2 until avg <= 7.
+        assert_eq!(ring_with_hysteresis(Some(1), 18), 1);
+        assert_eq!(ring_with_hysteresis(Some(1), 22), 1);
+        assert_eq!(ring_with_hysteresis(Some(1), 23), 2);
+
+        assert_eq!(ring_with_hysteresis(Some(2), 12), 2);
+        assert_eq!(ring_with_hysteresis(Some(2), 8), 2);
+        assert_eq!(ring_with_hysteresis(Some(2), 7), 1);
+    }
+
+    #[test]
+    fn hysteresis_steps_one_ring_at_a_time() {
+        // A sudden drop from mid-ring RTT must not skip straight to ring 0.
+        assert_eq!(ring_with_hysteresis(Some(2), 3), 1);
+        // Leaving ring 1 downward still needs to clear its start bound (avg 0).
+        assert_eq!(ring_with_hysteresis(Some(1), 3), 1);
+        assert_eq!(ring_with_hysteresis(Some(1), 0), 0);
+    }
+
+    #[test]
+    fn first_assignment_has_no_hysteresis() {
+        assert_eq!(ring_with_hysteresis(None, 10), 1);
+        assert_eq!(ring_with_hysteresis(None, 20), 2);
     }
 }
