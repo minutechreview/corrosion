@@ -29,7 +29,7 @@ use rangemap::RangeInclusiveSet;
 use speedy::Writable;
 use tokio::{sync::mpsc, task::JoinSet, time::interval};
 use tokio_util::codec::{Encoder, LengthDelimitedCodec};
-use tracing::{debug, error, info, trace, warn};
+use tracing::{error, info, trace, warn};
 use tripwire::Tripwire;
 
 use crate::{
@@ -179,13 +179,12 @@ impl ChangeSeenStore {
     fn contains_booked(&self, id: &ChangeId) -> bool {
         let actor_id = id.actor_id;
         if let Some(bookie) = self.bookie.get(&actor_id) {
+            let booked = bookie.read();
             match &id.changeset_id {
-                ChangesetId::Full { version, seqs, .. } => {
-                    bookie.read().contains(*version, Some(*seqs))
-                }
+                ChangesetId::Full { version, seqs, .. } => booked.contains(*version, Some(*seqs)),
                 ChangesetId::Empty { versions, .. } => versions
                     .clone()
-                    .all(|version| bookie.read().contains(version, None)),
+                    .all(|version| booked.contains(version, None)),
             }
         } else {
             false
@@ -781,7 +780,7 @@ fn drain_plumtree_queue<T: TransportExt + Clone + Send + 'static>(
             continue;
         }
 
-        debug!("plumtree: sending plumtree msg to {addrs:?}");
+        trace!("plumtree: sending plumtree msg to {addrs:?}");
         let mut spawn_count = 0;
         let addr_count = addrs.len();
         for addr in addrs {
