@@ -66,6 +66,7 @@ impl ChangeSeenStore {
 impl SeenStore<ChangeId> for ChangeSeenStore {
     fn evict_if_needed(&mut self) {
         if self.entries.len() > self.max_entries {
+            counter!("corro.plumtree.cache.drained").increment(1);
             self.entries.drain(0..self.entries.len() - self.max_entries);
         }
     }
@@ -79,11 +80,12 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
     }
 
     fn observe(&mut self, id: ChangeId, round: plum_foca::Round) -> Option<u32> {
-        if !self.has_cache_entry(&id) && self.contains_booked(&id) {
-            // we already received this change through a sync or dropped it during a prune
+        // Already applied via sync/apply or entry was dropped.
+        let already_booked: bool = !self.has_cache_entry(&id) && self.contains_booked(&id);
+        if (already_booked) {
             counter!("corro.plumtree.change.synced").increment(1);
-            return Some(0);
         }
+
         let actor_id = id.actor_id;
         match &id.changeset_id {
             ChangesetId::Full {
@@ -164,7 +166,7 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
                     Some(min_seen)
                 }
             }
-        }
+        };
     }
 }
 
