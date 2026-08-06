@@ -80,14 +80,15 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
     }
 
     fn observe(&mut self, id: ChangeId, round: plum_foca::Round) -> Option<u32> {
-        // Already applied via sync/apply or entry was dropped.
-        let already_booked: bool = !self.has_cache_entry(&id) && self.contains_booked(&id);
+        // Already applied via sync/apply or entry was dropped
+        let already_booked = !self.has_cache_entry(&id) && self.contains_booked(&id);
         if already_booked {
+            debug!(?id, "plumtree: gossip for change already in bookie but missing from seen-cache");
             counter!("corro.plumtree.change.synced").increment(1);
         }
 
         let actor_id = id.actor_id;
-        match &id.changeset_id {
+        let result = match &id.changeset_id {
             ChangesetId::Full {
                 version,
                 seqs,
@@ -166,6 +167,13 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
                     Some(min_seen)
                 }
             }
+        };
+
+        if already_booked {
+            // return zero so it isn't re-delivered
+            Some(0)
+        } else {
+            result
         }
     }
 }
