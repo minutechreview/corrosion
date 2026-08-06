@@ -178,17 +178,15 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
 impl ChangeSeenStore {
     fn contains_booked(&self, id: &ChangeId) -> bool {
         let actor_id = id.actor_id;
-        if let Some(bookie) = self.bookie.get(&actor_id) {
-            let booked = bookie.read();
+        self.bookie.get(&actor_id).is_some_and(|booked| {
+            let bookedr = booked.read();
             match &id.changeset_id {
-                ChangesetId::Full { version, seqs, .. } => booked.contains(*version, Some(*seqs)),
+                ChangesetId::Full { version, seqs, .. } => bookedr.contains(*version, Some(*seqs)),
                 ChangesetId::Empty { versions, .. } => versions
                     .clone()
-                    .all(|version| booked.contains(version, None)),
+                    .all(|version| bookedr.contains(version, None)),
             }
-        } else {
-            false
-        }
+        })
     }
 
     fn has_cache_entry(&self, id: &ChangeId) -> bool {
