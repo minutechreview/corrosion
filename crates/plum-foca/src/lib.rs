@@ -769,9 +769,6 @@ impl<I: MessageId<NodeId = N>, P: Payload<MessageId = I, NodeId = N>, N: NodeId,
 
         let self_actor_id = &self.local_id;
         for req in requests {
-            if !self.seen.contains(&req.id) {
-                continue;
-            }
             if let Some((payload, round)) = self.cache.get(&req.id).cloned() {
                 debug!(
                     ?self_actor_id,
@@ -1803,8 +1800,8 @@ mod tests {
                 .any(|d| d.id == tid(0, 42) && d.round == 0)
         );
 
-        // Message should be marked received
-        assert!(s.has_message(&tid(0, 42)));
+        // we don't track local messages
+        assert!(!s.has_message(&tid(0, 42)));
 
         // Receive a GOSSIP from peer 4 (not yet in our peer set)
         rt.clear();
