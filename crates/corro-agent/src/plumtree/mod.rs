@@ -82,7 +82,7 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
     fn observe(&mut self, id: ChangeId, round: plum_foca::Round) -> Option<u32> {
         // Already applied via sync/apply or entry was dropped.
         let already_booked: bool = !self.has_cache_entry(&id) && self.contains_booked(&id);
-        if (already_booked) {
+        if already_booked {
             counter!("corro.plumtree.change.synced").increment(1);
         }
 
@@ -166,7 +166,7 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
                     Some(min_seen)
                 }
             }
-        };
+        }
     }
 }
 
