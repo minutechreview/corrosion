@@ -23,7 +23,7 @@ use corro_types::{
 };
 use governor::{Quota, RateLimiter};
 use indexmap::IndexMap;
-use metrics::{counter, gauge};
+use metrics::{counter, gauge, histogram};
 use plum_foca::{Payload, PlumPrio, PlumtreeState, RttInfo, SeenStore, Timer};
 use rangemap::RangeInclusiveSet;
 use speedy::Writable;
@@ -446,6 +446,7 @@ pub async fn plumtree_loop<T: TransportExt + Clone + Send + 'static>(
                     match msg {
                         PlumtreeMsgV1::Gossip(g) => {
                             trace!("handling plumtree gossip");
+                            histogram!("corro.plumtree.gossip.round").record(g.round as f64);
                             state.handle_gossip(g, &mut rt);
                         }
                         PlumtreeMsgV1::IHave(ih) => {
