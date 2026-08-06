@@ -851,7 +851,7 @@ mod tests {
     use corro_types::{
         actor::Actor,
         base::{dbsr, CrsqlDbVersion, CrsqlSeq},
-        broadcast::{BroadcastV1, ChangeV1, Changeset},
+        broadcast::{ChangeV1, Changeset},
         members::Members,
     };
     use parking_lot::RwLock;

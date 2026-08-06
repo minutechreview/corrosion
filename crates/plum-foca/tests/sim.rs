@@ -1047,8 +1047,8 @@ fn pct<T: Copy + Default>(sorted: &[T], p: f64) -> T {
 ///     never down at all. A real signal, expected to be 0 in a healthy run
 ///     (modulo gossip's own inherent small residual non-convergence, which
 ///     is unrelated to any failure and pre-exists this metric).
-/// Short-circuits to `(0, 0)` when nothing was ever recorded, so non-failure
-/// runs (including 2k-scale ones) pay nothing for this.
+///     Short-circuits to `(0, 0)` when nothing was ever recorded, so non-failure
+///     runs (including 2k-scale ones) pay nothing for this.
 fn failure_miss_stats(
     n: usize,
     msgs: &HashMap<MId, MsgStat>,
