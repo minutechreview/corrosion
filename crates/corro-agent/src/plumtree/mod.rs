@@ -656,7 +656,7 @@ async fn send_messages_loop<T: TransportExt + Clone + Send + 'static>(
                 }
             }
             Branch::Msg((prio, peers, msg)) => {
-                debug!("plumtree: msg: {msg:?}, peers: {peers:?}");
+                trace!("plumtree: msg: {msg:?}, peers: {peers:?}");
                 let p1_gossip = matches!(&msg, PlumtreeMsgV1::Gossip(_));
                 let payload = match encode_plumtree_wire(
                     cluster_id,
