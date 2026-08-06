@@ -79,7 +79,7 @@ impl SeenStore<ChangeId> for ChangeSeenStore {
     }
 
     fn observe(&mut self, id: ChangeId, round: plum_foca::Round) -> Option<u32> {
-        if self.contains_booked(&id) {
+        if !self.has_cache_entry(&id) && self.contains_booked(&id) {
             // we already received this change through a sync or dropped it during a prune
             counter!("corro.plumtree.change.synced").increment(1);
             return Some(0);
@@ -182,6 +182,17 @@ impl ChangeSeenStore {
             }
         } else {
             false
+        }
+    }
+
+    fn has_cache_entry(&self, id: &ChangeId) -> bool {
+        match &id.changeset_id {
+            ChangesetId::Full { version, .. } => {
+                self.entries.contains_key(&(id.actor_id, *version))
+            }
+            ChangesetId::Empty { versions, .. } => versions
+                .clone()
+                .any(|version| self.entries.contains_key(&(id.actor_id, version))),
         }
     }
 
